@@ -31,6 +31,33 @@ module.exports = ({ get, post, dbm, lib, ui, page, ctx, guard, can, permissionMa
     return JSON.parse(buf.toString('utf8'));
   }
 
+  function normalizeRestoreUnique(table, rows) {
+    const column = table === 'transaksi' ? 'no_bukti' : table === 'iuran_bayar' ? 'no_kwitansi' : '';
+    if (!column || !Array.isArray(rows)) return rows;
+    const seen = new Set();
+    let fixed = 0;
+    for (const row of rows) {
+      if (!row || row[column] === null || row[column] === undefined) continue;
+      const value = String(row[column]).trim();
+      if (!value) continue;
+      const tenantId = String(row.tenant_id ?? '1');
+      const key = tenantId + '\u001f' + value;
+      if (!seen.has(key)) {
+        seen.add(key);
+        continue;
+      }
+      let suffix = '-RESTORE-' + String(row.id || fixed + 1);
+      let candidate = value + suffix;
+      let n = 1;
+      while (seen.has(tenantId + '\u001f' + candidate)) candidate = value + suffix + '-' + n++;
+      row[column] = candidate;
+      seen.add(tenantId + '\u001f' + candidate);
+      fixed++;
+    }
+    if (fixed) console.log(`[backup restore] ${fixed} duplicate ${table}.${column} values normalized`);
+    return rows;
+  }
+
   /* ------------------------------------------------------------------
      EXPORT DATABASE (.sql) — dump SQL portabel, bisa diimpor ke
      SQLite/MySQL (dengan penyesuaian tipe) di hosting lain.
@@ -638,6 +665,9 @@ module.exports = ({ get, post, dbm, lib, ui, page, ctx, guard, can, permissionMa
     let validation;
     try { validation = bd.validateDump(db, data); }
     catch (e) { return res.redirect(req.BASE + '/backup?err=' + encodeURIComponent('Backup tidak lolos validasi: ' + e.message)); }
+    for (const table of ['transaksi', 'iuran_bayar']) {
+      if (Array.isArray(data.tables[table])) data.tables[table] = normalizeRestoreUnique(table, data.tables[table]);
+    }
     // safety snapshot before overwrite
     try {
       const snap = dumpAll();

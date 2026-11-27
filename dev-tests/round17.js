@@ -267,6 +267,22 @@ const today = new Date().toISOString().slice(0, 10);
   r = await req('GET', '/backup/download-zip', null, { binary: true });
   ok('arsip .zip data sekolah tetap tersedia', r.status === 200 && r.text.slice(0, 2).toString() === 'PK', r.status);
 
+  const dupBackup = JSON.parse(JSON.stringify(dump));
+  const sourceTrx = dupBackup.tables.transaksi.find(x => x.no_bukti);
+  if (sourceTrx) {
+    const duplicateTrx = { ...sourceTrx, id: Math.max(...dupBackup.tables.transaksi.map(x => Number(x.id) || 0)) + 100 };
+    dupBackup.tables.transaksi.push(duplicateTrx);
+    r = await req('POST', '/backup/restore', { file_b64: Buffer.from(JSON.stringify(dupBackup)).toString('base64'), konfirmasi: '1' });
+    const restoredNumbers = db.prepare('SELECT no_bukti FROM transaksi ORDER BY id').all().map(x => x.no_bukti);
+    ok('restore backup menormalkan no_bukti duplikat', r.status === 303 && restoredNumbers.some(x => String(x).includes('-RESTORE-')),
+      `${r.status} ${r.loc}`);
+    cookie = '';
+    r = await req('POST', '/login', { email: 'admin@sekolah.sch.id', password: 'admin123' });
+    ok('login admin setelah restore backup', r.status === 303, r.loc);
+  } else {
+    ok('fixture restore memiliki transaksi bernomor bukti', false);
+  }
+
   /* ================= 6. .env / KONFIGURASI LINGKUNGAN ================= */
   const tmpEnv = path.join(os.tmpdir(), 'simkeu-env-' + Date.now() + '.env');
   fs.writeFileSync(tmpEnv, 'PORT=4321\nAPP_BASE_URL=https://sekolah.example.id/simkeu/\nWA_API_URL=https://gw.example.id/send\nWA_API_TOKEN=token-rahasia-123\n# komentar\nSTORAGE_QUOTA_MB=2048\n');
