@@ -57,7 +57,7 @@ normalizeUniq('iuran_bayar','no_kwitansi');
 
 const zip=lib.zip([
  {name:'control-plane.json',data:JSON.stringify(cpData,null,1)},
- {name:'sekolah/HM2H-database/database.json',data:JSON.stringify(tenantDump,null,1)},
+ {name:'sekolah/SK01-database/database.json',data:JSON.stringify(tenantDump,null,1)},
  {name:'README.txt',data:'Backup restore SIMKEU\nNomor bukti/kuitansi duplikat dinormalkan otomatis.\n'}
 ]);
 fs.writeFileSync(outFile,zip);
